@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dedupe-drive-cleanup"
+version = "2.0.0"
+description = "Platform-agnostic, agent-friendly CLI for safe whole-machine duplicate-file deduplication"
+readme = "README.md"
+requires-python = ">=3.8"
+license = { file = "LICENSE" }
+authors = [{ name = "dedupe-drive-cleanup contributors" }]
+keywords = ["deduplication", "duplicate-files", "cli", "windows", "recovery", "agent"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Environment :: Console",
+    "Intended Audience :: End Users/Desktop",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Utilities",
+]
+
+[project.scripts]
+dedupe-cleanup = "dedupe_cleanup.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/w9kqqgbvbw-creator/dedupe-drive-cleanup"
+Repository = "https://github.com/w9kqqgbvbw-creator/dedupe-drive-cleanup"
+Changelog = "https://github.com/w9kqqgbvbw-creator/dedupe-drive-cleanup/blob/main/CHANGELOG.md"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+
+[tool.setuptools.packages.find]
+where = ["src"]

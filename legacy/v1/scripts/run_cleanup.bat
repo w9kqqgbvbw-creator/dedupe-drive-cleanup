@@ -7,6 +7,7 @@ rem Windows double-click entry point. MUST run outside the AI agent session.
 rem Usage:
 rem   run_cleanup.bat                     -> dry-run with .\delete_list.csv
 rem   run_cleanup.bat "D:\work\delete_list.csv"          -> dry-run
+rem   run_cleanup.bat "D:\work\delete_list.csv" verify   -> read-only audit
 rem   run_cleanup.bat "D:\work\delete_list.csv" apply    -> really delete
 rem Set PYTHON_EXE to a full interpreter path if `python` hits the
 rem WindowsApps placeholder ("Python was not found").
@@ -31,6 +32,7 @@ if errorlevel 1 (
 )
 
 set "MODE=--dry-run"
+if /i "%~2"=="verify" set "MODE=--verify-only"
 if /i "%~2"=="apply" set "MODE=--apply"
 
 echo ============================================================

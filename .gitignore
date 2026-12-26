@@ -4,15 +4,38 @@ __pycache__/
 *.egg-info/
 .venv/
 venv/
+build/
+dist/
+.pytest_cache/
 
-# Generated scan artifacts (never commit real paths or manifests)
+# Generated workdir artifacts (never commit real paths or manifests)
 files.jsonl
-duplicates_report.json
+scan.json
 scan_errors.json
-review_list.csv
+scan_errors.jsonl
+scan_progress.jsonl
+duplicates.json
+duplicates.jsonl
+duplicates_report.json
+delete_list.json
+delete_list.jsonl
 delete_list.csv
-cleanup_progress.json
+manifest.sha256
+dry_run.json
+review_list.csv
+state.jsonl
+delete_log.jsonl
+rollback.jsonl
+verify.json
 verify_report.txt
+report.json
+report.md
+quarantine_preview.json
+quarantine_result.json
+restore_result.json
+restore_failed_report.json
+purge_result.json
+cleanup_progress.json
 *.log
 
 # OS

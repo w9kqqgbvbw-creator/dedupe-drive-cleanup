@@ -9,6 +9,11 @@ Usage:
 Outputs (both are plain CSV, UTF-8 with BOM for Excel):
     review_list.csv   seq, group, category, size_bytes, copies, del, keep
     delete_list.csv   del, keep        <- consumed by cleanup_outside.py
+    manifest.sha256   sha256sum-format hashes of both CSVs
+    manifest.json     generation time, options, row/byte totals, hashes
+
+cleanup_outside.py refuses to run if delete_list.csv no longer matches
+manifest.sha256, so an edited/partially-written manifest cannot be executed.
 
 Whole-machine options:
     --prefer-root     when a group spans drives, prefer keeping a copy under
@@ -23,9 +28,19 @@ when the kept file is part of the same hash-verified group.
 This script is read-only with respect to the scanned files.
 """
 import csv
+import hashlib
 import json
 import os
 import sys
+from datetime import datetime, timezone
+
+
+def sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(4 * 1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
 
 
 def _drive(p):
@@ -106,11 +121,36 @@ def main():
             w.writerow([r["del"], r["keep"]])
 
     total = sum(r["size_bytes"] for r in rows)
+    hashes = {os.path.basename(p): sha256_file(p)
+              for p in (review_path, delete_path)}
+    sha_path = os.path.join(workdir, "manifest.sha256")
+    with open(sha_path, "w", encoding="utf-8", newline="\n") as f:
+        for name in ("delete_list.csv", "review_list.csv"):
+            f.write("%s  %s\n" % (hashes[name], name))
+    meta = {
+        "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "report": os.path.abspath(report_path),
+        "report_sha256": sha256_file(report_path),
+        "policy": policy,
+        "prefer_root": prefer_root,
+        "cross_drive_only": cross_only,
+        "groups": len(report["groups"]),
+        "delete_rows": len(rows),
+        "reclaimable_bytes": total,
+        "files": {name: {"sha256": h,
+                         "bytes": os.path.getsize(os.path.join(workdir, name))}
+                  for name, h in hashes.items()},
+    }
+    meta_path = os.path.join(workdir, "manifest.json")
+    with open(meta_path, "w", encoding="utf-8") as f:
+        json.dump(meta, f, ensure_ascii=False, indent=1)
     print("policy=%s prefer_root=%s cross_drive_only=%s groups=%d delete_rows=%d reclaimable=%.3f GiB"
           % (policy, prefer_root or "-", cross_only, len(report["groups"]),
              len(rows), total / 2**30), flush=True)
-    print("review  -> %s" % review_path, flush=True)
-    print("execute -> %s" % delete_path, flush=True)
+    print("review   -> %s" % review_path, flush=True)
+    print("execute  -> %s" % delete_path, flush=True)
+    print("manifest -> %s" % sha_path, flush=True)
+    print("metadata -> %s" % meta_path, flush=True)
     print("NEXT: review review_list.csv, get explicit confirmation, then run "
           "cleanup_outside.py OUTSIDE the AI session.", flush=True)
     return 0
