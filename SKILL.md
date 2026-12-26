@@ -2,11 +2,11 @@
 name: dedupe-drive-cleanup
 display_name: 磁盘重复文件安全去重与空间回收
 display_name_en: Safe Disk Dedupe & Cleanup
-description: "在 Windows 上安全清理整块磁盘/大目录的重复文件（照片、视频、备份副本）。适用于用户要求「扫描重复文件」「照片去重」「删除重复图片」「释放磁盘空间」「核对有没有误删」时使用。强制三级哈希判重（大小分组→头部初筛→全文件哈希）、只读扫描、人类确认清单、保留副本存在校验、会话外执行删除、双向核对，并规避 AI 会话 Safe-Delete 备份放大、回收站配额、按需同步文件占盘估算等已知坑点。"
-description_zh: "Windows 大批量重复文件安全去重：三级哈希判重、可审阅清单、保留副本校验、会话外删除、双向核对，含完整踩坑清单。"
-description_en: "Safe large-scale duplicate cleanup on Windows: 3-stage hashing, reviewable manifests, kept-copy verification, out-of-session deletion, and two-way verification."
+description: "在 Windows 上安全清理全盘/多盘/大目录的重复文件（照片、视频、备份副本），支持自动枚举所有本地固定盘与跨盘重复。适用于用户要求「扫描重复文件」「照片去重」「删除重复图片」「全盘去重」「释放磁盘空间」「核对有没有误删」时使用。强制三级哈希判重（大小分组→头部初筛→全文件哈希）、只读扫描、人类确认清单、保留副本存在校验、会话外执行删除、双向核对，并规避 AI 会话 Safe-Delete 备份放大、回收站配额、按需同步文件占盘估算等已知坑点。兼容 Win7/Win10/Win11。"
+description_zh: "Windows 全盘/多盘重复文件安全去重：三级哈希判重、可审阅清单、保留副本校验、会话外删除、双向核对，兼容 Win7/10/11。"
+description_en: "Safe whole-machine duplicate cleanup on Windows: 3-stage hashing, reviewable manifests, kept-copy verification, out-of-session deletion, two-way verification, Win7/10/11 compatible."
 category: 系统与文件管理
-version: 1.0.0
+version: 1.1.0
 author: WorkBuddy
 license: MIT
 ---
@@ -14,11 +14,12 @@ license: MIT
 # 磁盘重复文件安全去重与空间回收（dedupe-drive-cleanup）
 
 把「扫描 → 判重 → 出清单 → 确认 → 删除 → 核对」固化成一套**可复核、可断点续跑、可审计**的流程。
+**扫描范围是全盘/多盘通用**：可自动枚举本机所有本地固定盘，也可指定任意多个根目录，跨盘重复同样能被识别。
 核心信条：**只读扫描优先，删除必须可解释；任何一个消失的文件，都要能在待删清单里找到它。**
 
 ## 何时使用
 
-- 用户要求扫描某块磁盘/某个大目录里的重复文件、统计数量与可释放空间
+- 用户要求扫描整台电脑/多个磁盘/某个大目录里的重复文件、统计数量与可释放空间
 - 用户要求删除重复照片/视频/备份副本、释放磁盘空间
 - 用户要求核对「删干净没有」「有没有误删」
 - 用户要求低功耗运行（机械盘、笔记本、不希望占满 CPU/内存）
@@ -37,21 +38,31 @@ license: MIT
 
 ## 标准流程
 
-### 阶段 1｜元数据扫描（只读、可续跑）
+### 阶段 1｜元数据扫描（只读、可续跑、全盘/多盘）
 
 ```bash
-python scripts/scan_dupes.py "X:\\" "D:\\work\\dedupe" scan
+# A) 自动枚举本机所有本地固定盘（推荐「全盘」口径）
+python scripts/scan_dupes.py "D:\\work\\dedupe" scan --all-drives
+
+# B) 显式指定多个根，用 ; 或 , 分隔
+python scripts/scan_dupes.py "D:\\work\\dedupe" scan --roots "X:\\;Y:\\;Z:\\Photos"
+
+# C) 全盘但排除系统盘 / 某些盘
+python scripts/scan_dupes.py "D:\\work\\dedupe" scan --all-drives --exclude "C:\\;G:\\"
 ```
 
-- `os.walk` + `onerror` 收集 `path / size / mtime`，写 JSONL（一行一条），便于断点续跑。
+- 盘符枚举用 Win32 `GetLogicalDrives` + `GetDriveTypeW`（仅 `DRIVE_FIXED`，`--include-removable` 可纳入可移动盘），Win7/10/11 一致。
+- 扫描范围写入 `scan_config.json`（`roots` / `exclude` / 时间），核对阶段用 `--config` 直接复用，避免范围不一致。
+- `os.walk` + `onerror` 收集 `path / size / mtime`，写 JSONL（一行一条），多根合并为同一份清单。
 - 跳过 **reparse point**（符号链接、联接点、云同步占位目录），避免循环与重复计数。
 - 跳过 `$RECYCLE.BIN`、`System Volume Information` 等系统目录。
 - 低功耗：并发默认 6、4 MiB 分块、每 20000 条打印一次进度；机械盘不要盲目加大并发。
+- **必须显式给出 `--all-drives` 或 `--roots`**，不指定范围时脚本直接拒绝运行，避免误扫。
 
 ### 阶段 2｜三级判重（关键性能设计）
 
 ```bash
-python scripts/scan_dupes.py "X:\\" "D:\\work\\dedupe" analyze
+python scripts/scan_dupes.py "D:\\work\\dedupe" analyze
 ```
 
 | 级别 | 判据 | 目的 |
@@ -68,12 +79,14 @@ python scripts/scan_dupes.py "X:\\" "D:\\work\\dedupe" analyze
 ### 阶段 3｜生成待删清单与保留策略
 
 ```bash
-python scripts/build_delete_list.py "D:\\work\\dedupe\\duplicates_report.json" "D:\\work\\dedupe" --policy shortest
+python scripts/build_delete_list.py "D:\\work\\dedupe\\duplicates_report.json" "D:\\work\\dedupe" --policy shortest --prefer-root "X:\\"
 ```
 
 - 默认策略 `shortest`：**每组保留路径最短的一份**（通常是最规整、最靠近根目录的那份）。
 - 可选 `oldest`：保留 mtime 最早的一份。
-- 输出 `review_list.csv`（供人审阅，含大小、类别、保留文件）与 `delete_list.csv`（两列 `del,keep`，供删除脚本）。
+- **跨盘场景用 `--prefer-root`**：当一组副本分布在多个盘时，优先在指定盘（通常是主数据盘）里挑保留文件，再套用 `shortest`/`oldest`；避免把主盘原件删掉、只留备份盘副本。
+- **`--cross-drive-only`**：只处理跨盘重复组，忽略同一盘内部的重复（全盘扫描后想「只清跨盘备份、不动盘内整理」时用）。
+- 输出 `review_list.csv`（供人审阅，含大小、类别、保留文件）与 `delete_list.csv`（两列 `del,keep`，供删除脚本）；类别会标注 `cross-drive duplicate` / `same-drive duplicate`。
 - 清单必须可解释：每条待删都能回答「它和谁重复、为什么删它不删另一个」。
 
 ### 阶段 4｜人类确认
@@ -106,7 +119,8 @@ Windows 双击入口：`scripts/run_cleanup.bat`（默认 dry-run，需手动改
 ### 阶段 6｜双向核对
 
 ```bash
-python scripts/verify_cleanup.py "X:\\" "D:\\work\\dedupe\\delete_list.csv"
+python scripts/verify_cleanup.py "D:\\work\\dedupe\\delete_list.csv" --config "D:\\work\\dedupe\\scan_config.json" --baseline "D:\\work\\dedupe\\files.jsonl"
+# 也可 --roots "X:\\;Y:\\" 显式指定；不指定范围时只做清单级检查
 ```
 
 必须同时验证四项，任一非零都要停下来查：
@@ -140,12 +154,30 @@ python scripts/verify_cleanup.py "X:\\" "D:\\work\\dedupe\\delete_list.csv"
 
 更完整的原理说明见 `references/methodology.md`。
 
+## Windows 版本兼容性
+
+| 系统 | 结论 | 说明 |
+|---|---|---|
+| **Windows 11 / 10** | ✅ 完全可用（推荐） | 全部 API 与长路径行为均为当前主线；Python 3.8～3.13 均可 |
+| **Windows 8.1 / 8** | ✅ 可用 | 与 Win10 相同 API 集合 |
+| **Windows 7 (SP1)** | ✅ 可用，但需 Python 3.6～3.8 | 官方支持 Win7 的最后一个 Python 是 **3.8.x**（3.9+ 已放弃 Win7）；建议 3.8.10，并先装 KB2533623 |
+
+**依赖清单（都是 Win7 起就有的老 API，无 .NET / PowerShell 版本要求）**：
+`GetLogicalDrives`、`GetDriveTypeW`、`GetFileAttributesW` + `FILE_ATTRIBUTE_REPARSE_POINT`、`SHFileOperationW`、`SHEmptyRecycleBinW`、`GetCompressedFileSizeW`、`powercfg -h off`；Python 侧只用标准库（`ctypes`、`hashlib.blake2b` 需 3.6+、`os.walk`、`csv`、`json`、`concurrent.futures`）。
+
+差异与注意：
+- **云盘按需同步占位文件**（`IO_REPARSE_TAG_CLOUD`）是 Win10 1709+ 才有的，Win7 上不存在；跳过 reparse point 的逻辑在 Win7 上无害，只是不会遇到。「标称大小 ≠ 真实占盘」的坑主要出现在 Win10/11。
+- **长路径**：`SHFileOperationW`（`--trash`）不支持 `\\?\` 前缀、受 MAX_PATH 260 限制；超长路径建议不用 `--trash`，直接用默认 `os.remove`（Python 3.6+ 在 Windows 会自动处理长路径）。
+- **中文路径**：Python 3.6+ 在 Windows 用宽字符 API，中文路径正常；bat 全 ASCII 且用 `chcp 65001`，Win7 的 cmd UTF-8 显示怪癖不影响功能。
+- `--trash` 在 Win7 上可用，但回收站配额行为与新版略有差异；仍不要把回收站当备份。
+- 全盘扫描含系统盘时文件数量巨大且权限错误多，建议 `--exclude` 系统盘，或只做只读盘点、不删系统盘文件。
+
 ## 脚本一览
 
 | 文件 | 作用 | 破坏性 |
 |---|---|---|
-| `scripts/scan_dupes.py` | 元数据扫描 + 三级判重 | 无（只读） |
-| `scripts/build_delete_list.py` | 生成审阅清单与待删清单 | 无 |
-| `scripts/cleanup_outside.py` | 会话外删除（默认 dry-run） | **有**（需 `--apply`） |
-| `scripts/verify_cleanup.py` | 双向核对 | 无 |
+| `scripts/scan_dupes.py` | 全盘/多盘只读扫描 + 三级判重（`--all-drives` / `--roots` / `--exclude`） | 无（只读） |
+| `scripts/build_delete_list.py` | 生成审阅清单与待删清单（`--policy` / `--prefer-root` / `--cross-drive-only`） | 无 |
+| `scripts/cleanup_outside.py` | 会话外删除（默认 dry-run，CSV 内为绝对路径，天然跨盘） | **有**（需 `--apply`） |
+| `scripts/verify_cleanup.py` | 多根双向核对（`--config` / `--roots` / `--baseline`） | 无 |
 | `scripts/run_cleanup.bat` | Windows 双击入口 | 默认无 |

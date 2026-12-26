@@ -22,6 +22,10 @@ Guarantees
 * Small batches, progress persisted to disk, resumable after interruption.
 * --trash sends files to the Recycle Bin (Windows) instead of permanent delete.
   NOTE: Recycle Bin quotas may evict older entries, so it is NOT a backup.
+  NOTE: SHFileOperationW does not support extended-length path prefixes and
+        is limited to MAX_PATH; for very long paths use default os.remove.
+* Whole-machine / cross-drive manifests work as-is: CSV paths are absolute,
+  so this script does not need to know the scan scope.
 """
 import argparse
 import csv

@@ -2,8 +2,13 @@
 """Stage 6: two-way verification after deletion. Read-only.
 
 Usage:
-    python verify_cleanup.py <ROOT> <delete_list.csv> [--baseline files.jsonl]
-                             [--out verify_report.txt]
+    python verify_cleanup.py <delete_list.csv> [--roots "X:\\;Y:\\"]
+                             [--config scan_config.json]
+                             [--baseline files.jsonl] [--out verify_report.txt]
+
+Scope can come from --roots (explicit, ";" or "," separated) or --config
+(scan_config.json written by scan_dupes.py). If neither is given, only the
+manifest-based checks (1 and 2) run.
 
 Checks (all must be zero, except the last which is informational):
   1. rows in the manifest whose "del" still exists        -> omissions
@@ -37,16 +42,17 @@ def norm(p):
     return p
 
 
-def walk_now(root):
+def walk_now(roots):
     out = {}
-    for dirpath, dirnames, filenames in os.walk(root, topdown=True):
-        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
-        for name in filenames:
-            p = os.path.join(dirpath, name)
-            try:
-                out[norm(p)] = os.path.getsize(p)
-            except Exception:
-                pass
+    for root in roots:
+        for dirpath, dirnames, filenames in os.walk(root, topdown=True):
+            dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
+            for name in filenames:
+                p = os.path.join(dirpath, name)
+                try:
+                    out[norm(p)] = os.path.getsize(p)
+                except Exception:
+                    pass
     return out
 
 
@@ -64,20 +70,49 @@ def load_baseline(path):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("root")
     ap.add_argument("csv_path")
+    ap.add_argument("--roots", default=None, help='roots to walk, ";" or "," separated')
+    ap.add_argument("--config", default=None,
+                    help="scan_config.json written by scan_dupes.py (provides roots)")
     ap.add_argument("--baseline", default=None,
                     help="files.jsonl produced by scan_dupes.py BEFORE deletion")
     ap.add_argument("--out", default=None)
     args = ap.parse_args()
+
+    roots = []
+    if args.config and os.path.exists(args.config):
+        with open(args.config, encoding="utf-8") as f:
+            roots += json.load(f).get("roots", [])
+    if args.roots:
+        roots += [p.strip().strip('"') for p in
+                  args.roots.replace(",", ";").split(";") if p.strip()]
+    if not roots and args.baseline:
+        # Fall back to the drives present in the baseline listing.
+        with open(args.baseline, encoding="utf-8") as f:
+            seen = set()
+            for line in f:
+                try:
+                    d = os.path.splitdrive(os.path.abspath(json.loads(line)["p"]))[0]
+                    root = d + os.sep
+                    if root.lower() not in seen:
+                        seen.add(root.lower())
+                        roots.append(root)
+                except Exception:
+                    pass
+        print("scope inferred from baseline: %s" % " | ".join(roots), flush=True)
+    roots = [r if r.endswith(os.sep) else r + os.sep for r in roots]
 
     with open(args.csv_path, encoding="utf-8-sig", newline="") as f:
         rows = list(csv.DictReader(f))
 
     dels = {norm(r["del"]) for r in rows if r.get("del")}
     keeps = {norm(r["keep"]) for r in rows if r.get("keep")}
-    now = walk_now(args.root)
-    baseline = load_baseline(args.baseline) if args.baseline else None
+    if roots:
+        now = walk_now(roots)
+    else:
+        print("no scope given -> manifest-level checks only", flush=True)
+        now = {p: 0 for p in (dels | keeps) if os.path.exists(p)}
+    baseline = load_baseline(args.baseline) if (args.baseline and roots) else None
 
     still = sorted(dels & set(now))
     missing_keep = sorted(keeps - set(now))
@@ -91,6 +126,7 @@ def main():
     lines = [
         "=== Two-way verification ===",
         "manifest rows             : %d" % len(rows),
+        "scope roots               : %d" % len(roots),
         "files currently on disk   : %d" % len(now),
         "1) manifest del still there (omissions) : %d" % len(still),
         "2) keep copy missing (danger)           : %d" % len(missing_keep),

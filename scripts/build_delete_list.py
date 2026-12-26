@@ -2,11 +2,21 @@
 """Stage 3: turn a duplicate report into a human-reviewable delete manifest.
 
 Usage:
-    python build_delete_list.py <duplicates_report.json> <WORKDIR> [--policy shortest|oldest]
+    python build_delete_list.py <duplicates_report.json> <WORKDIR>
+           [--policy shortest|oldest] [--prefer-root "X:\\"]
+           [--cross-drive-only]
 
 Outputs (both are plain CSV, UTF-8 with BOM for Excel):
-    review_list.csv   seq, category, size_bytes, del, keep, copies
+    review_list.csv   seq, group, category, size_bytes, copies, del, keep
     delete_list.csv   del, keep        <- consumed by cleanup_outside.py
+
+Whole-machine options:
+    --prefer-root     when a group spans drives, prefer keeping a copy under
+                      this root (e.g. the main data drive) before applying
+                      the chosen policy; falls back to the full group if no
+                      copy lives there.
+    --cross-drive-only  only emit rows for groups that span more than one
+                      drive (ignore duplicates confined to a single drive).
 
 Safety: exactly one file per duplicate group is kept. A row is only emitted
 when the kept file is part of the same hash-verified group.
@@ -18,11 +28,21 @@ import os
 import sys
 
 
-def choose_keep(paths, mtimes, policy):
+def _drive(p):
+    return os.path.splitdrive(os.path.abspath(p))[0].rstrip(":").upper()
+
+
+def choose_keep(paths, mtimes, policy, prefer_root=None):
+    pool = list(range(len(paths)))
+    if prefer_root:
+        wanted = _drive(prefer_root)
+        pref = [i for i in pool if _drive(paths[i]) == wanted]
+        if pref:
+            pool = pref
     if policy == "oldest":
-        i = min(range(len(paths)), key=lambda k: mtimes[k])
+        i = min(pool, key=lambda k: (mtimes[k], paths[k]))
     else:  # shortest: fewest path separators, then shortest string, then lexical
-        i = min(range(len(paths)),
+        i = min(pool,
                 key=lambda k: (paths[k].count(os.sep) + paths[k].count("/"),
                                len(paths[k]), paths[k]))
     return i
@@ -33,9 +53,12 @@ def main():
         print(__doc__)
         return 2
     report_path, workdir = sys.argv[1], sys.argv[2]
-    policy = "shortest"
-    if "--policy" in sys.argv:
-        policy = sys.argv[sys.argv.index("--policy") + 1]
+    def opt(name):
+        return sys.argv[sys.argv.index(name) + 1] if name in sys.argv else None
+
+    policy = opt("--policy") or "shortest"
+    prefer_root = opt("--prefer-root")
+    cross_only = "--cross-drive-only" in sys.argv
     if policy not in ("shortest", "oldest"):
         print("unknown policy: %s" % policy)
         return 2
@@ -52,7 +75,10 @@ def main():
         mtimes = g.get("mtimes") or [0] * len(paths)
         if len(paths) < 2:
             continue
-        ki = choose_keep(paths, mtimes, policy)
+        drives = {_drive(p) for p in paths}
+        if cross_only and len(drives) < 2:
+            continue
+        ki = choose_keep(paths, mtimes, policy, prefer_root)
         keep = paths[ki]
         for j, p in enumerate(paths):
             if j == ki:
@@ -60,7 +86,8 @@ def main():
             rows.append({
                 "seq": len(rows) + 1,
                 "group": gi,
-                "category": "same-size+same-hash duplicate",
+                "category": "cross-drive duplicate" if len(drives) > 1
+                            else "same-drive duplicate",
                 "size_bytes": g["size"],
                 "copies": len(paths),
                 "del": p,
@@ -79,8 +106,9 @@ def main():
             w.writerow([r["del"], r["keep"]])
 
     total = sum(r["size_bytes"] for r in rows)
-    print("policy=%s groups=%d delete_rows=%d reclaimable=%.3f GiB"
-          % (policy, len(report["groups"]), len(rows), total / 2**30), flush=True)
+    print("policy=%s prefer_root=%s cross_drive_only=%s groups=%d delete_rows=%d reclaimable=%.3f GiB"
+          % (policy, prefer_root or "-", cross_only, len(report["groups"]),
+             len(rows), total / 2**30), flush=True)
     print("review  -> %s" % review_path, flush=True)
     print("execute -> %s" % delete_path, flush=True)
     print("NEXT: review review_list.csv, get explicit confirmation, then run "
