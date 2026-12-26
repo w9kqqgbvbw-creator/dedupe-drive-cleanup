@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Generated scan artifacts (never commit real paths or manifests)
+files.jsonl
+duplicates_report.json
+scan_errors.json
+review_list.csv
+delete_list.csv
+cleanup_progress.json
+verify_report.txt
+*.log
+
+# OS
+Thumbs.db
+.DS_Store
+desktop.ini
