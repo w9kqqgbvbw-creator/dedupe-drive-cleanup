@@ -1,17 +1,19 @@
 ---
 name: dedupe-drive-cleanup
-display_name: 磁盘重复文件安全去重与空间回收
-display_name_en: Safe Disk Dedupe & Cleanup
-description: "在 Windows 上安全清理全盘/多盘/大目录的重复文件（照片、视频、备份副本），支持自动枚举所有本地固定盘与跨盘重复。适用于用户要求「扫描重复文件」「照片去重」「删除重复图片」「全盘去重」「释放磁盘空间」「核对有没有误删」时使用。强制三级哈希判重（大小分组→头部初筛→全文件哈希）、只读扫描、人类确认清单、保留副本存在校验、会话外执行删除、双向核对，并规避 AI 会话 Safe-Delete 备份放大、回收站配额、按需同步文件占盘估算等已知坑点。兼容 Win7/Win10/Win11。"
-description_zh: "Windows 全盘/多盘重复文件安全去重：三级哈希判重、可审阅清单、保留副本校验、会话外删除、双向核对，兼容 Win7/10/11。"
-description_en: "Safe whole-machine duplicate cleanup on Windows: 3-stage hashing, reviewable manifests, kept-copy verification, out-of-session deletion, two-way verification, Win7/10/11 compatible."
+display_name: 全盘/多盘图片文件去重与安全清理
+display_name_en: Whole-Machine Image Deduplication & Safe Cleanup
+description: "在 Windows 上做全盘/多盘的图片文件去重（照片、截图、视频缩略图、备份副本），支持自动枚举所有本地固定盘与跨盘重复。适用于用户要求「扫描重复图片」「照片去重」「删除重复图片」「全盘去重」「释放磁盘空间」「核对有没有误删」时使用。按文件内容而非文件名判重：三级哈希（大小分组→头部初筛→全文件哈希）、只读扫描、人类确认清单、保留副本存在校验、会话外执行删除、双向核对，并规避 AI 会话 Safe-Delete 备份放大、回收站配额、按需同步文件占盘估算等已知坑点。兼容 Win7/Win10/Win11。"
+description_zh: "Windows 全盘/多盘图片文件去重：三级哈希判重、可审阅清单、保留副本校验、会话外删除、双向核对，兼容 Win7/10/11。"
+description_en: "Safe whole-machine image deduplication on Windows: 3-stage content hashing, reviewable manifests, kept-copy verification, out-of-session deletion, two-way verification, Win7/10/11 compatible."
 category: 系统与文件管理
-version: 1.1.0
+version: 1.1.1
 author: WorkBuddy
 license: MIT
 ---
 
-# 磁盘重复文件安全去重与空间回收（dedupe-drive-cleanup）
+# 全盘/多盘图片文件去重与安全清理（dedupe-drive-cleanup）
+
+面向**图片/照片类文件**的去重：按文件内容（而非文件名、拍摄时间或肉眼相似度）判定是否为同一份副本。
 
 把「扫描 → 判重 → 出清单 → 确认 → 删除 → 核对」固化成一套**可复核、可断点续跑、可审计**的流程。
 **扫描范围是全盘/多盘通用**：可自动枚举本机所有本地固定盘，也可指定任意多个根目录，跨盘重复同样能被识别。

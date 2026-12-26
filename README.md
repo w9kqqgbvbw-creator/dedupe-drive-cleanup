@@ -1,8 +1,8 @@
 # dedupe-drive-cleanup
 
-**Windows 全盘 / 多盘重复文件安全去重与空间回收** —— 一套可复核、可断点续跑、可审计的流程，同时是一个 WorkBuddy Skill。
+**Windows 全盘 / 多盘图片文件去重与安全清理** —— 一套可复核、可断点续跑、可审计的流程，同时是一个 WorkBuddy Skill。
 
-A safe, reviewable, resumable **whole-machine** duplicate cleanup workflow for Windows: auto-enumerate every local drive or pass any number of roots, detect cross-drive duplicates too. Ships as both a reusable skill (`SKILL.md`) and a set of dependency-free Python scripts.
+A safe, reviewable, resumable **whole-machine image deduplication** workflow for Windows: auto-enumerate every local drive or pass any number of roots, detect cross-drive duplicate photos too. Ships as both a reusable skill (`SKILL.md`) and a set of dependency-free Python scripts.
 
 > 从一次真实的整盘整理中提炼：约 16.6 万文件、3.8 万重复组、4.2 万条待删清单，最终核对「0 误删 / 0 漏删 / 0 主副本丢失」。所有示例均已脱敏，不含任何真实路径、姓名或账号。
 
